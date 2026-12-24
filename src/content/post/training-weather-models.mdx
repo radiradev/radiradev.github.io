@@ -114,7 +114,7 @@ You can see the difference by running the same physics model forecast and data a
 </figure>
 
 
-An AI model can learn directly from the assimilated data, while the physics model has to be painstakingly tweaked by hand (though there are exceptions[^neuralgcm]) such that its forecast respects reality, even when it contains effects that might be too small to be directly represented due to discretization (e.g clouds and turbulence). 
+An AI model can learn directly from the assimilated data, while the physics model has to be painstakingly tweaked by hand (though there are exceptions[^neuralgcm]). In the physical model this largely comes for the inability to represent certain processes in the atmosphere due to discretization (e.g clouds and turbulence). 
 
 ## How to get started training your own weather model?
 
@@ -147,7 +147,7 @@ I hope that you are now excited to start training your own weather models!
 
 [^delta]: Not all models use $\Delta t = 6\text{h}$ but it is a common choice.
 
-[^aifs]: ECMWF, [An update to ECMWF's machine-learned weather forecast model AIFS](https://arxiv.org/abs/2509.18994), arXiv, 2025. It already uses the rollout fine-tuning described above, and still blurs.
+[^aifs]: ECMWF, [An update to ECMWF's machine-learned weather forecast model AIFS](https://arxiv.org/abs/2509.18994), arXiv, 2025
 
 [^hres]: ECMWF's high-resolution, single (deterministic) global forecast. See [ECMWF's description of the HRES dataset](https://www.ecmwf.int/en/forecasts/datasets/set-i).
 
