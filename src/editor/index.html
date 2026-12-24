@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- Dev-only post editor, served by ./integration.ts under `astro dev`. Never built. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Editor</title>
+		<link rel="stylesheet" href="/__editor/editor.css" />
+		<script>
+			try {
+				const s = localStorage.getItem("theme");
+				const d = matchMedia("(prefers-color-scheme: dark)").matches;
+				document.documentElement.dataset.theme = s || (d ? "dark" : "light");
+			} catch {}
+		</script>
+	</head>
+	<body>
+		<header class="ed-top">
+			<a class="ed-home" href="/" title="Back to the site">←</a>
+			<select id="post" aria-label="Page, post or project to edit"></select>
+			<button id="back" type="button" class="ed-btn" hidden>← Back to post</button>
+			<select id="new" aria-label="Create a new draft" title="Create a new draft post or project"></select>
+			<span class="ed-sep"></span>
+			<div class="ed-tools" role="toolbar" aria-label="Formatting">
+				<button type="button" data-cmd="h2" title="Heading (⌘⌥2)">H</button>
+				<button type="button" data-cmd="bold" title="Bold (⌘B)"><b>B</b></button>
+				<button type="button" data-cmd="italic" title="Italic (⌘I)"><i>I</i></button>
+				<button type="button" data-cmd="code" title="Inline code (⌘E)"><code>`</code></button>
+				<button type="button" data-cmd="link" title="Link (⌘K)">🔗</button>
+				<button type="button" data-cmd="math" title="Inline maths (⌘M)">∑</button>
+				<button type="button" data-cmd="quote" title="Quote">❝</button>
+				<button type="button" data-cmd="ul" title="Bullet list">•</button>
+				<button type="button" data-cmd="ol" title="Numbered list">1.</button>
+				<button type="button" data-cmd="image" title="Insert image (or paste / drop one)">🖼</button>
+				<input id="file" type="file" accept="image/*" hidden />
+			</div>
+			<span class="ed-grow"></span>
+			<span id="status" class="ed-status" aria-live="polite"></span>
+			<label class="ed-check" title="Save automatically a second after you stop typing">
+				<input id="autosave" type="checkbox" checked /> Autosave
+			</label>
+			<div class="ed-seg" role="group" aria-label="Layout">
+				<button type="button" data-view="edit">Write</button>
+				<button type="button" data-view="split">Split</button>
+				<button type="button" data-view="preview">Preview</button>
+			</div>
+			<button id="theme" type="button" class="ed-btn" title="Toggle dark mode">◐</button>
+		</header>
+		<main class="ed-main" data-view="split">
+			<section class="ed-pane ed-editor">
+				<div id="editor"></div>
+				<footer class="ed-foot"><span id="file-path"></span><span id="counts"></span></footer>
+			</section>
+			<div class="ed-divider" aria-hidden="true"></div>
+			<section class="ed-pane ed-preview">
+				<iframe id="preview" title="Preview"></iframe>
+			</section>
+		</main>
+		<div id="toast" class="ed-toast" hidden></div>
+		<!-- Served by Vite as a module, but without Vite's HMR client: content saves reload every
+		     page Astro is serving, and this one must keep its state. -->
+		<script type="module" src="/src/editor/client.ts"></script>
+	</body>
+</html>

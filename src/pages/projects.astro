@@ -1,0 +1,52 @@
+---
+import ProjectEntry from "@/components/ProjectEntry.astro";
+import { getAllProjects } from "@/data/project";
+import PageLayout from "@/layouts/Base.astro";
+import { absoluteUrl } from "@/utils/path";
+import { Schema } from "astro-seo-schema";
+
+const projects = await getAllProjects();
+const siteUrl = (path: string) => absoluteUrl(path, Astro.site);
+---
+
+<Schema
+	item={{
+		"@context": "https://schema.org",
+		"@type": "BreadcrumbList",
+		itemListElement: [
+			{ "@type": "ListItem", position: 1, name: "Home", item: siteUrl("/") },
+			{ "@type": "ListItem", position: 2, name: "Projects", item: siteUrl("/projects/") },
+		],
+	}}
+/>
+
+<PageLayout meta={{ title: "Projects", description: "Models, code and tools I've worked on." }}>
+	<section class="projects" aria-labelledby="projects-label">
+		<div class="section-label" id="projects-label">Projects</div>
+		<p class="intro">Models, code and tools I've worked on, with links to the papers, weights and code.</p>
+		{
+			projects.length ? (
+				<div class="timeline">
+					{projects.map((p) => (
+						<ProjectEntry project={p} />
+					))}
+				</div>
+			) : (
+				<p class="intro">Nothing here yet.</p>
+			)
+		}
+	</section>
+</PageLayout>
+
+<style>
+	.projects {
+		margin-bottom: 88px;
+	}
+	.intro {
+		font-size: 17px;
+		line-height: 1.6;
+		color: hsl(var(--theme-text) / 0.72);
+		margin: -12px 0 40px;
+		max-width: 60ch;
+	}
+</style>

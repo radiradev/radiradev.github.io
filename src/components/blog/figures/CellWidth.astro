@@ -1,0 +1,59 @@
+---
+// Footprint of one 0.25° grid cell at four latitudes, drawn to scale.
+const KM = 0.25 * 111.2;
+const PX = 4; // px per km
+const cells = [0, 30, 60, 80].map((lat) => ({ lat, km: KM * Math.cos((lat * Math.PI) / 180) }));
+const SLOT = 160;
+const H = KM * PX;
+---
+
+<figure>
+	<svg
+		viewBox={`0 0 ${SLOT * 4} ${H + 50}`}
+		role="img"
+		aria-label={`Width of a 0.25 degree grid cell: ${cells.map((c) => `${c.km.toFixed(0)} km at ${c.lat} degrees`).join(", ")}.`}
+		class="cell-width"
+	>
+		{cells.map((c, i) => (
+			<g transform={`translate(${i * SLOT + SLOT / 2} 2)`}>
+				<rect x={-(KM * PX) / 2} width={KM * PX} height={H} class="full" />
+				<rect x={-(c.km * PX) / 2} width={c.km * PX} height={H} class="cell" />
+				<text y={H + 22} text-anchor="middle" class="km">{c.km.toFixed(0)} km wide</text>
+				<text y={H + 41} text-anchor="middle">{c.lat === 0 ? "equator" : `${c.lat}° latitude`}</text>
+			</g>
+		))}
+	</svg>
+	<figcaption>
+		One 0.25° grid cell at different latitudes, to scale. Every cell is one entry in the tensor, but near the poles it covers far less of the Earth, so its error should count for less.
+	</figcaption>
+</figure>
+
+<style>
+	.cell-width {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.cell {
+		fill: #4a87b3;
+	}
+	.full {
+		fill: none;
+		stroke: hsl(var(--theme-text) / 0.3);
+		stroke-dasharray: 3 3;
+	}
+	text {
+		font-family: var(--font-sans);
+		font-size: 13px;
+		fill: hsl(var(--theme-text) / 0.65);
+	}
+	.km {
+		font-weight: 600;
+		fill: hsl(var(--theme-text));
+	}
+	@media (max-width: 560px) {
+		text {
+			font-size: 19px;
+		}
+	}
+</style>

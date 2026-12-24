@@ -1,0 +1,136 @@
+---
+// Visualises the Bayesian update for a 1D Gaussian: prior × likelihood ∝ posterior.
+// Domain x ∈ [0, 400] in SVG coordinates. Curves built from sample points.
+
+const W = 480;
+const H = 180;
+const baseline = H - 24;
+const left = 0;
+const right = W;
+
+type Curve = { mu: number; sigma: number };
+const prior: Curve = { mu: 180, sigma: 80 };
+const likelihood: Curve = { mu: 280, sigma: 38 };
+// Closed-form Gaussian fusion: μ' = (μp σl² + μl σp²) / (σp² + σl²)
+const sp2 = prior.sigma ** 2;
+const sl2 = likelihood.sigma ** 2;
+const posterior: Curve = {
+	mu: (prior.mu * sl2 + likelihood.mu * sp2) / (sp2 + sl2),
+	sigma: Math.sqrt((sp2 * sl2) / (sp2 + sl2)),
+};
+
+const pdf = ({ mu, sigma }: Curve, x: number) =>
+	Math.exp(-((x - mu) ** 2) / (2 * sigma ** 2)) / (sigma * Math.sqrt(2 * Math.PI));
+
+// All curves share a vertical scale so heights are visually comparable.
+const scale = 145 / pdf(posterior, posterior.mu);
+
+const samples = 160;
+const path = (c: Curve) => {
+	let d = "";
+	for (let i = 0; i <= samples; i++) {
+		const x = left + (i / samples) * (right - left);
+		const y = baseline - pdf(c, x) * scale;
+		d += `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+	}
+	return d;
+};
+const fillPath = (c: Curve) => `${path(c)} L${right},${baseline} L${left},${baseline} Z`;
+---
+
+<figure class="figure-gauss">
+	<svg
+		viewBox={`0 0 ${W} ${H}`}
+		role="img"
+		aria-labelledby="gauss-cap"
+		preserveAspectRatio="xMidYMid meet"
+	>
+		<title id="gauss-cap">
+			A Gaussian prior, a Gaussian observation likelihood, and their normalised product — the posterior.
+		</title>
+
+		<!-- baseline -->
+		<line x1={left} y1={baseline} x2={right} y2={baseline} class="axis" />
+
+		<!-- prior (fill + stroke) -->
+		<path d={fillPath(prior)} class="fill prior" />
+		<path d={path(prior)} class="stroke prior" />
+
+		<!-- likelihood -->
+		<path d={fillPath(likelihood)} class="fill likelihood" />
+		<path d={path(likelihood)} class="stroke likelihood" />
+
+		<!-- posterior -->
+		<path d={fillPath(posterior)} class="fill posterior" />
+		<path d={path(posterior)} class="stroke posterior" />
+
+		<!-- mode markers -->
+		<line x1={prior.mu} y1={baseline} x2={prior.mu} y2={baseline - 8} class="tick" />
+		<line x1={likelihood.mu} y1={baseline} x2={likelihood.mu} y2={baseline - 8} class="tick" />
+		<line x1={posterior.mu} y1={baseline} x2={posterior.mu} y2={baseline - 12} class="tick accent" />
+
+		<!-- labels -->
+		<text x={prior.mu - 6} y={H - 6} class="label">prior</text>
+		<text x={likelihood.mu - 24} y={H - 6} class="label">likelihood</text>
+		<text x={posterior.mu - 30} y={baseline - 150} class="label accent">posterior</text>
+	</svg>
+	<figcaption>
+		<span class="label">Fig. 1</span> A Gaussian prior (broad) meets a Gaussian observation likelihood (narrower). The posterior — their normalised product — is even narrower than either, sitting between them. This is the Kalman update in one dimension.
+	</figcaption>
+</figure>
+
+<style>
+	.figure-gauss {
+		margin: 36px 0 !important;
+	}
+	.figure-gauss svg {
+		display: block;
+		width: 100%;
+		max-width: 560px;
+		height: auto;
+		margin: 0 auto;
+		color: hsl(var(--theme-text));
+	}
+	.figure-gauss .axis {
+		stroke: var(--hairline);
+		stroke-width: 1;
+	}
+	.figure-gauss .fill {
+		fill: hsl(var(--theme-text) / 0.06);
+	}
+	.figure-gauss .fill.posterior {
+		fill: hsl(var(--theme-accent) / 0.1);
+	}
+	.figure-gauss .stroke {
+		fill: none;
+		stroke-width: 1.4;
+	}
+	.figure-gauss .stroke.prior {
+		stroke: hsl(var(--theme-text) / 0.55);
+		stroke-dasharray: 4 3;
+	}
+	.figure-gauss .stroke.likelihood {
+		stroke: hsl(var(--theme-text) / 0.7);
+	}
+	.figure-gauss .stroke.posterior {
+		stroke: hsl(var(--theme-accent));
+		stroke-width: 1.8;
+	}
+	.figure-gauss .tick {
+		stroke: hsl(var(--theme-text) / 0.5);
+		stroke-width: 1;
+	}
+	.figure-gauss .tick.accent {
+		stroke: hsl(var(--theme-accent));
+		stroke-width: 1.5;
+	}
+	.figure-gauss .label {
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.04em;
+		fill: hsl(var(--theme-text) / 0.7);
+	}
+	.figure-gauss .label.accent {
+		fill: hsl(var(--theme-accent));
+	}
+</style>

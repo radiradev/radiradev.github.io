@@ -1,0 +1,15 @@
+{
+  "time": "1990-01-05T12:00:00.000000000",
+  "level_hPa": 500,
+  "source": "WeatherBench2 ERA5 1959-2022-6h-64x32_equiangular_with_poles_conservative",
+  "fields": [
+    "z (geopotential, m^2/s^2)",
+    "u (m/s)",
+    "v (m/s)"
+  ],
+  "shape": [
+    64,
+    32
+  ],
+  "layout": "header (nlon: u32, nlat: u32) | lon[nlon] f32 | lat[nlat] f32 | z[nlon,nlat] f32 (row-major in C order, lon outermost) | u | v"
+}

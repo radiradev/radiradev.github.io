@@ -1,0 +1,70 @@
+---
+import { render } from "astro:content";
+import type { NewsEntry } from "@/data/news";
+
+interface Props {
+	item: NewsEntry;
+	index: number;
+}
+
+const { item, index } = Astro.props;
+const { date, link } = item.data;
+const { Content } = await render(item);
+
+const [y, m] = date.split("-").map((s) => Number.parseInt(s, 10));
+const label = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(new Date(y, m - 1, 1));
+// A link can't sit inside another link, so if the text has its own links the row stays plain.
+const hasOwnLinks = /\]\(|<a\s/.test(item.body ?? "");
+const rowLink = hasOwnLinks ? undefined : link;
+const Row = rowLink ? "a" : "div";
+const linkAttrs = rowLink ? { href: rowLink, rel: "noreferrer", target: "_blank" } : {};
+---
+
+<!-- One row of a `.timeline`; with a `link` (and no links in the text), the whole row is the link. -->
+<Row class="post news-item" id={item.id} style={`--i: ${index}`} {...linkAttrs}>
+	<div class="post-rail">
+		<time class="post-date" datetime={date}>{label}</time>
+	</div>
+	<div class="post-body">
+		<div class="news-text"><Content /></div>
+	</div>
+</Row>
+
+<style>
+	.news-item {
+		scroll-margin-top: 24px;
+	}
+	.post-body {
+		padding-bottom: 22px;
+	}
+	.news-text {
+		font-family: var(--font-serif);
+		font-size: 17.5px;
+		line-height: 1.6;
+		color: hsl(var(--theme-text));
+		max-width: 60ch;
+		text-wrap: pretty;
+		transition: color 0.2s ease;
+	}
+	.news-text :global(p) {
+		margin: 0;
+	}
+	.news-text :global(p + p) {
+		margin-top: 8px;
+	}
+	.news-text :global(a) {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: hsl(var(--theme-text) / 0.35);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 3px;
+		transition: color 0.2s ease, text-decoration-color 0.2s ease;
+	}
+	.news-text :global(a:hover) {
+		color: hsl(var(--theme-accent));
+		text-decoration-color: hsl(var(--theme-accent));
+	}
+	a.news-item:hover .news-text {
+		color: hsl(var(--theme-accent));
+	}
+</style>

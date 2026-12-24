@@ -1,0 +1,165 @@
+---
+import { type CollectionEntry, render } from "astro:content";
+import { withBase } from "@/utils/path";
+
+interface Props {
+	project: CollectionEntry<"project">;
+	/** Compact (home page): title, one-line description and links. Otherwise the write-up replaces the description. */
+	compact?: boolean;
+}
+
+const { project, compact = false } = Astro.props;
+const { title, description, date, image, imageAlt, links } = project.data;
+const { Content } = await render(project);
+// The title links to the first attached link (paper, website, ...), if there is one.
+const titleHref = links[0]?.href;
+---
+
+<!-- One row of a `.timeline` (see global.css): year in the rail, text in the body. -->
+<div class="post project" id={project.id}>
+	<div class="post-rail">
+		<time class="post-date" datetime={date.toISOString()}>{date.getUTCFullYear()}</time>
+	</div>
+	<div class:list={["post-body", { "has-image": image }]}>
+		{
+			image && (
+				<img
+					class="figure"
+					src={withBase(image)}
+					alt={imageAlt}
+					loading="lazy"
+					decoding="async"
+					width="332"
+					height="334"
+				/>
+			)
+		}
+		<h3 class="post-title">
+			{
+				titleHref ? (
+					<a class="title-link" href={titleHref} rel="noreferrer" target="_blank">
+						{title}
+					</a>
+				) : (
+					title
+				)
+			}
+		</h3>
+		{compact && <p class="description">{description}</p>}
+		{
+			!compact && (
+				<div class="prose">
+					<Content />
+				</div>
+			)
+		}
+		{
+			links.length > 0 && (
+				<div class="links">
+					{links.map((l) => (
+						<a href={l.href} rel="noreferrer" target="_blank">
+								{l.label}
+							</a>
+					))}
+				</div>
+			)
+		}
+	</div>
+</div>
+
+<style>
+	.project {
+		scroll-margin-top: 24px;
+	}
+	/* Unlike post rows, the whole row isn't a link here: only the title turns accent, on its own hover. */
+	.timeline .project:hover .post-title {
+		color: hsl(var(--theme-text));
+	}
+	.title-link {
+		color: inherit;
+		text-decoration: none;
+	}
+	.title-link:hover {
+		color: hsl(var(--theme-accent));
+	}
+	.title-link:focus-visible {
+		outline: 2px solid hsl(var(--theme-accent));
+		outline-offset: 3px;
+		border-radius: 3px;
+	}
+	/* Small figure floated to the right of the text; drops above the title on narrow screens. */
+	.figure {
+		float: right;
+		width: 168px;
+		height: auto;
+		aspect-ratio: 1;
+		/* contain, not cover: transparent figures (e.g. an event display) keep their whole outline. */
+		object-fit: contain;
+		margin: 4px 0 12px 28px;
+		border-radius: 4px;
+	}
+	.has-image::after {
+		content: "";
+		display: block;
+		clear: both;
+	}
+	.description {
+		font-size: 16px;
+		line-height: 1.55;
+		color: hsl(var(--theme-text) / 0.72);
+		margin: 0;
+		max-width: 58ch;
+		text-wrap: pretty;
+	}
+	.prose {
+		font-family: var(--font-serif);
+		font-size: 16px;
+		line-height: 1.65;
+		color: hsl(var(--theme-text) / 0.72);
+		max-width: 58ch;
+		margin-top: 6px;
+	}
+	.prose :global(p) {
+		margin: 0 0 12px;
+		text-wrap: pretty;
+	}
+	.prose :global(p:last-child) {
+		margin-bottom: 0;
+	}
+	.links {
+		font-family: var(--font-sans);
+		font-size: 13.5px;
+		color: hsl(var(--theme-text) / 0.72);
+		margin-top: 12px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 20px;
+	}
+	.prose :global(a),
+	.links a {
+		color: hsl(var(--theme-text-muted));
+		text-decoration: underline;
+		text-decoration-color: hsl(var(--theme-text) / 0.35);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 3px;
+		transition: color 0.2s ease, text-decoration-color 0.2s ease;
+	}
+	.prose :global(a:hover),
+	.links a:hover {
+		color: hsl(var(--theme-accent));
+		text-decoration-color: hsl(var(--theme-accent));
+	}
+	.links a:focus-visible {
+		outline: 2px solid hsl(var(--theme-accent));
+		outline-offset: 3px;
+		border-radius: 3px;
+	}
+	@media (max-width: 720px) {
+		.figure {
+			float: none;
+			display: block;
+			width: 140px;
+			margin: 0 0 14px;
+		}
+	}
+</style>

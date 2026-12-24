@@ -1,0 +1,28 @@
+---
+import NewsEntry from "@/components/NewsEntry.astro";
+import { getNews } from "@/data/news";
+import PageLayout from "@/layouts/Base.astro";
+
+const news = await getNews();
+---
+
+<PageLayout meta={{ title: "News", description: "A running log of talks, papers, and meetings." }}>
+	<section class="news" aria-labelledby="news-label">
+		<div class="section-label" id="news-label">News · {news.length} entries</div>
+		<div class="timeline">
+			{news.map((item, idx) => <NewsEntry item={item} index={idx} />)}
+		</div>
+	</section>
+</PageLayout>
+
+<style>
+	.news {
+		margin-bottom: 96px;
+	}
+
+	@media (max-width: 420px) {
+		.news {
+			margin-bottom: 64px;
+		}
+	}
+</style>

@@ -1,42 +1,56 @@
 ---
-import { SITE } from "@config";
-import Layout from "@layouts/Layout.astro";
-import Header from "@components/Header.astro";
-import Footer from "@components/Footer.astro";
-import LinkButton from "@components/LinkButton.astro";
+import PageLayout from "@/layouts/Base.astro";
+import { withBase } from "@/utils/path";
+
+const meta = {
+	description: "The page you were looking for doesn't exist.",
+	title: "404 — Not found",
+};
 ---
 
-<Layout title={`404 Not Found | ${SITE.title}`}>
-  <Header />
-
-  <main id="main-content">
-    <div class="not-found-wrapper">
-      <h1 aria-label="404 Not Found">404</h1>
-      <span aria-hidden="true">¯\_(ツ)_/¯</span>
-      <p>Page Not Found</p>
-      <LinkButton
-        href="/"
-        className="my-6 underline decoration-dashed underline-offset-8 text-lg"
-      >
-        Go back home
-      </LinkButton>
-    </div>
-  </main>
-
-  <Footer />
-</Layout>
+<PageLayout meta={meta}>
+	<section class="not-found">
+		<div class="eyebrow">Error · 404</div>
+		<h1>This page wandered off.</h1>
+		<p>
+			The page you were looking for doesn't exist. It may have been moved, renamed,
+			or just isn't there yet. Try the <a href={withBase("/")}>home</a> page, or browse the
+			<a href={withBase("/posts/")}>writing</a>.
+		</p>
+	</section>
+</PageLayout>
 
 <style>
-  #main-content {
-    @apply mx-auto flex max-w-3xl flex-1 items-center justify-center;
-  }
-  .not-found-wrapper {
-    @apply mb-14 flex flex-col items-center justify-center;
-  }
-  .not-found-wrapper h1 {
-    @apply text-9xl font-bold text-skin-accent;
-  }
-  .not-found-wrapper p {
-    @apply mt-4 text-2xl sm:text-3xl;
-  }
+	.not-found { padding: 24px 0 80px; max-width: 56ch; }
+	.eyebrow {
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+		font-weight: 500;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: hsl(var(--theme-text-muted));
+		margin-bottom: 24px;
+	}
+	.not-found h1 {
+		font-family: var(--font-serif);
+		font-weight: 500;
+		font-size: clamp(32px, 5vw, 44px);
+		letter-spacing: -0.02em;
+		line-height: 1.12;
+		color: hsl(var(--theme-text));
+		margin: 0 0 18px;
+	}
+	.not-found p {
+		font-size: 17.5px;
+		line-height: 1.7;
+		color: hsl(var(--theme-text));
+		margin: 0;
+	}
+	.not-found a {
+		color: hsl(var(--theme-accent));
+		border-bottom: 1px solid hsl(var(--theme-accent) / 0.4);
+		padding-bottom: 1px;
+		transition: border-color 0.2s ease;
+	}
+	.not-found a:hover { border-color: hsl(var(--theme-accent)); }
 </style>

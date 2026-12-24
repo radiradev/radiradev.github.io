@@ -1,0 +1,231 @@
+---
+// Ten days of sea-level pressure at Geneva airport. The same physics model run twice: corrected with
+// measurements every 6 h (data assimilation, what the AI trains on), or started once and left alone.
+// Real values: src/data/geneva.json, from `scripts/weather-figures.py --only geneva`.
+import data from "@/data/geneva.json";
+
+const { measured, corrected, free } = data; // hPa, every 6 h from 12 December, 00 UTC
+const ERROR = 2 * data.sigma; // hPa: two standard deviations, see geneva() in the script
+
+const W = 640;
+const H = 290;
+const [L, R, T, B] = [54, 10, 12, 34]; // margins
+const [LO, HI] = [994, 1035];
+const LAST = measured.length - 1;
+const x = (i: number) => L + (i / LAST) * (W - L - R);
+const y = (v: number) => T + ((HI - v) / (HI - LO)) * (H - T - B);
+
+/** Smooth curve through every value that never overshoots them (monotone cubic). */
+const curve = (values: number[], reverse = false) => {
+	const d = values.slice(1).map((v, i) => v - values[i]);
+	const m = values.map((_, i) => {
+		const [a, b] = [d[i - 1], d[i]];
+		if (a === undefined || b === undefined) return a ?? b;
+		return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+	});
+	const at = (i: number, v: number) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+	const idx = values.map((_, i) => i);
+	if (reverse) idx.reverse();
+	const s = reverse ? -1 / 3 : 1 / 3;
+	return idx
+		.map((i, k) => {
+			if (k === 0) return at(i, values[i]);
+			const p = idx[k - 1];
+			return `C${at(p + s, values[p] + m[p] * s)} ${at(i - s, values[i] - m[i] * s)} ${at(i, values[i])}`;
+		})
+		.join("");
+};
+const band = `M${curve(measured.map((v) => v + ERROR))}L${curve(measured.map((v) => v - ERROR), true)}Z`;
+
+const days = [12, 14, 16, 18, 20, 22];
+// The line can be moved to any of the 41 times. It starts at 19 December, 06 UTC.
+const PICK = 29;
+const at = (v: number) => `${v.toFixed(0)} hPa`;
+const points = measured.map((v, i) => ({
+	time: `On ${12 + Math.floor(i / 4)} December, ${String((i % 4) * 6).padStart(2, "0")} UTC`,
+	x: +x(i).toFixed(1),
+	yCorrected: +y(corrected[i]).toFixed(1),
+	yFree: +y(free[i]).toFixed(1),
+	measured: at(v),
+	corrected: at(corrected[i]),
+	free: at(free[i]),
+}));
+const start = points[PICK];
+const percent = (v: number, of: number) => `${((100 * v) / of).toFixed(3)}%`;
+---
+
+<training-target class="wx-fig" data-points={JSON.stringify(points)}>
+	<div class="wx-label">Sea-level pressure at <span class="wx-strong">Geneva airport</span>, hPa</div>
+	<div class="chart">
+		<svg
+			viewBox={`0 0 ${W} ${H}`}
+			role="img"
+			aria-label={`Line chart of sea-level pressure at Geneva airport, 12 to 22 December 2026. The model corrected with measurements every 6 hours stays almost entirely inside the measured band. The same model without corrections stays close for about five days, then drifts far away. On 19 December at 06 UTC the station measured ${at(measured[PICK])}, the corrected model says ${at(corrected[PICK])} and the uncorrected one ${at(free[PICK])}.`}
+		>
+			{[1000, 1010, 1020, 1030].map((v) => (
+				<>
+					<line x1={L} x2={W - R} y1={y(v)} y2={y(v)} class="grid" />
+					<text x={L - 8} y={y(v)} dy="0.35em" text-anchor="end">{v}</text>
+				</>
+			))}
+			{days.map((d, i) => (
+				<text x={x((d - 12) * 4)} y={H - 8} text-anchor={i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}>{d} Dec</text>
+			))}
+			<path d={band} class="band"></path>
+			<g class="pick" transform={`translate(${start.x} 0)`}>
+				<line y1={T - 6} y2={H - B}></line>
+				<circle cy={H - B} r="6"></circle>
+			</g>
+			<path d={`M${curve(free)}`} class="free"></path>
+			<path d={`M${curve(corrected)}`} class="corrected"></path>
+			<circle cx={x(PICK)} cy={y(corrected[PICK])} r="4" class="corrected-dot"></circle>
+			<circle cx={x(PICK)} cy={y(free[PICK])} r="4" class="free-dot"></circle>
+		</svg>
+		<input
+			type="range"
+			min="0"
+			max={LAST}
+			value={PICK}
+			autocomplete="off"
+			aria-label="Move the line to another time"
+			aria-valuetext={`${start.time}: measured ${start.measured}, corrected ${start.corrected}, never corrected ${start.free}`}
+			style={`left: calc(${percent(L, W)} - 22px); width: calc(${percent(W - L - R, W)} + 44px); height: ${percent(H - B + 8, H)}`}
+		/>
+	</div>
+	<div class="wx-label values-label">{start.time}</div>
+	<div class="wx-legend">
+		<span><i class="k-band"></i>Measured ± 2σ <b class="wx-strong" data-value="measured">{start.measured}</b></span>
+		<span><i class="k-state"></i>Assimilated <b class="wx-strong" data-value="corrected">{start.corrected}</b></span>
+		<span><i class="k-free"></i>Numerical forecast starting 12th Dec <b class="wx-strong" data-value="free">{start.free}</b></span>
+	</div>
+</training-target>
+
+<script>
+	class TrainingTarget extends HTMLElement {
+		connectedCallback() {
+			const points = JSON.parse(this.dataset.points!);
+			const find = (selector: string) => this.querySelector(selector)!;
+			const input = find("input") as HTMLInputElement;
+			input.addEventListener("input", () => {
+				const p = points[+input.value];
+				find(".pick").setAttribute("transform", `translate(${p.x} 0)`);
+				for (const [dot, cy] of [[".corrected-dot", p.yCorrected], [".free-dot", p.yFree]]) {
+					find(dot).setAttribute("cx", p.x);
+					find(dot).setAttribute("cy", cy);
+				}
+				find(".values-label").textContent = p.time;
+				for (const key of ["measured", "corrected", "free"]) find(`[data-value="${key}"]`).textContent = p[key];
+				input.setAttribute("aria-valuetext", `${p.time}: measured ${p.measured}, corrected ${p.corrected}, never corrected ${p.free}`);
+			});
+		}
+	}
+	if (!customElements.get("training-target")) customElements.define("training-target", TrainingTarget);
+</script>
+
+<style>
+	training-target {
+		display: block;
+	}
+	.chart {
+		position: relative;
+		overflow: hidden;
+		margin-top: 8px;
+		border-radius: 4px;
+	}
+	.chart:has(input:focus-visible) {
+		outline: 2px solid hsl(var(--wx-ctl));
+		outline-offset: 4px;
+	}
+	/* Invisible slider over the plot. Its thumb is 44px wide and centered on the line. */
+	input {
+		position: absolute;
+		top: 0;
+		margin: 0;
+		opacity: 0;
+		cursor: ew-resize;
+		touch-action: pan-y;
+		-webkit-appearance: none;
+		appearance: none;
+	}
+	input::-webkit-slider-runnable-track {
+		height: 100%;
+	}
+	input::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		width: 44px;
+		height: 100%;
+	}
+	input::-moz-range-thumb {
+		width: 44px;
+		height: 100%;
+		border: 0;
+	}
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	path,
+	line {
+		fill: none;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.grid {
+		stroke: var(--wx-grid);
+	}
+	.pick line {
+		stroke: hsl(var(--theme-text) / 0.35);
+		stroke-dasharray: 2 4;
+	}
+	.pick circle {
+		fill: hsl(var(--wx-ctl));
+	}
+	.band {
+		fill: hsl(var(--theme-text) / 0.13);
+	}
+	.free {
+		stroke: var(--wx-fc);
+		stroke-width: 2;
+		stroke-dasharray: 1 5;
+	}
+	.free-dot {
+		fill: var(--wx-fc);
+	}
+	.corrected {
+		stroke: var(--wx-an);
+		stroke-width: 2;
+	}
+	.corrected-dot {
+		fill: var(--wx-an);
+	}
+	.values-label {
+		margin-top: 12px;
+	}
+	.wx-legend {
+		margin-top: 4px;
+	}
+	.wx-legend b {
+		display: inline-block;
+		min-width: 4.5em; /* so the legend doesn't jump between 998 and 1001 */
+		margin-left: 3px;
+		font-variant-numeric: tabular-nums;
+	}
+	.wx-legend .k-band {
+		height: 10px;
+		border: 0;
+		border-radius: 2px;
+		background: hsl(var(--theme-text) / 0.16);
+	}
+	.wx-legend .k-state {
+		border-color: var(--wx-an);
+	}
+	.wx-legend .k-free {
+		border-top: 2px dotted var(--wx-fc);
+	}
+	@media (max-width: 560px) {
+		.wx-fig svg text {
+			font-size: 19px;
+		}
+	}
+</style>

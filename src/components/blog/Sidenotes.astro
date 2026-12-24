@@ -1,0 +1,169 @@
+---
+// Lifts markdown footnotes into right-margin sidenotes on wide viewports.
+// Falls back to the standard bottom footnotes section on narrow screens.
+---
+
+<style is:global>
+	.post-article {
+		position: relative;
+	}
+	.post-article sup {
+		position: relative;
+	}
+	.sidenote {
+		display: none;
+	}
+
+	/* Below this the margin is too narrow, so notes stay at the bottom. */
+	@media (min-width: 1240px) {
+		.sidenote {
+			display: block;
+			position: absolute;
+			left: calc(100% + 30px);
+			/* Half the viewport minus half the 696px column, the 30px gap and a 24px edge. */
+			width: min(270px, calc(50vw - 402px));
+			font-family: var(--font-serif);
+			font-size: 15.5px;
+			line-height: 1.6;
+			color: hsl(var(--theme-text) / 0.78);
+			padding-left: 16px;
+			border-left: 1px solid var(--hairline);
+			transition: opacity 0.25s ease, border-color 0.35s ease;
+		}
+		.sidenote-entry + .sidenote-entry {
+			margin-top: 10px;
+		}
+		.sidenote .sidenote-num {
+			font-family: var(--font-mono);
+			font-size: 11px;
+			color: hsl(var(--theme-accent));
+			margin-right: 5px;
+			letter-spacing: 0.04em;
+			vertical-align: 1px;
+		}
+		.sidenote p {
+			margin: 0 !important;
+			font-size: inherit !important;
+			line-height: inherit !important;
+			max-width: none !important;
+			color: inherit !important;
+			display: inline;
+		}
+		.sidenote p::first-letter {
+			all: unset !important;
+		}
+		.post-article .sidenote ul {
+			margin: 6px 0 0;
+		}
+		.post-article .sidenote ul li {
+			padding-left: 14px;
+			margin-bottom: 6px;
+			font-size: inherit;
+			line-height: inherit;
+			color: inherit;
+		}
+		.post-article .sidenote ul li::before {
+			left: 0;
+		}
+		.sidenote a {
+			color: hsl(var(--theme-text-muted));
+			text-decoration: underline;
+			text-decoration-color: hsl(var(--theme-text) / 0.3);
+			text-decoration-thickness: 1px;
+			text-underline-offset: 2px;
+		}
+		.sidenote a:hover {
+			color: hsl(var(--theme-accent));
+		}
+		/* Hide the markdown-generated backref arrow inside the sidenote. */
+		.sidenote [data-footnote-backref] {
+			display: none;
+		}
+		/* Hide the bottom footnotes block — sidenotes take their place. */
+		.post-main [data-footnotes] {
+			display: none;
+		}
+	}
+</style>
+
+<script>
+	function placeSidenotes() {
+		const article = document.querySelector<HTMLElement>(".post-article");
+		const footnotes = document.querySelector<HTMLElement>("[data-footnotes]");
+		if (!article || !footnotes) return;
+
+		// Clean up any sidenotes from a prior run (resize, theme reflow).
+		article.querySelectorAll(".sidenote").forEach((n) => n.remove());
+
+		const items = new Map<string, string>();
+		footnotes.querySelectorAll<HTMLLIElement>('li[id^="user-content-fn-"]').forEach((li) => {
+			const id = li.id.replace("user-content-fn-", "");
+			const html = li.innerHTML.replace(
+				/<a[^>]*data-footnote-backref[^>]*>.*?<\/a>/gi,
+				"",
+			);
+			items.set(id, html);
+		});
+
+		const refs = Array.from(
+			document.querySelectorAll<HTMLAnchorElement>(
+				'.post-article sup a[id^="user-content-fnref-"]',
+			),
+		);
+
+		const articleRect = article.getBoundingClientRect();
+		const articleScrollTop = articleRect.top + window.scrollY;
+		const GAP = 14;
+
+		const entryFor = (label: string, html: string) => {
+			const div = document.createElement("div");
+			div.className = "sidenote-entry";
+			div.innerHTML = `<span class="sidenote-num">${label}</span>${html}`;
+			return div;
+		};
+
+		let currentAside: HTMLElement | null = null;
+		let currentTop = 0;
+
+		refs.forEach((ref) => {
+			const fnId = ref.id.replace("user-content-fnref-", "").replace(/-\d+$/, "");
+			const html = items.get(fnId);
+			if (!html) return;
+			const sup = ref.parentElement;
+			if (!sup) return;
+
+			const supRect = sup.getBoundingClientRect();
+			const supTop = supRect.top + window.scrollY - articleScrollTop - 4;
+
+			// If this ref's anchor falls inside the previous sidenote's footprint,
+			// merge it in instead of pushing a fresh aside far below its marker.
+			if (currentAside && supTop < currentTop + currentAside.offsetHeight + GAP) {
+				currentAside.appendChild(entryFor(ref.textContent ?? "", html));
+				return;
+			}
+
+			const aside = document.createElement("aside");
+			aside.className = "sidenote";
+			aside.appendChild(entryFor(ref.textContent ?? "", html));
+			article.appendChild(aside);
+			aside.style.top = `${supTop}px`;
+			currentAside = aside;
+			currentTop = supTop;
+		});
+	}
+
+	const run = () => requestAnimationFrame(placeSidenotes);
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", run);
+	} else {
+		run();
+	}
+	window.addEventListener("load", run);
+
+	let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+	window.addEventListener("resize", () => {
+		clearTimeout(resizeTimer);
+		resizeTimer = setTimeout(run, 120);
+	});
+</script>

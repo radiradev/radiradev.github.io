@@ -1,0 +1,181 @@
+---
+// Sawtooth analysis cycle: forecast drifts away from truth, gets corrected at each observation.
+
+const W = 560;
+const H = 200;
+const left = 40;
+const right = W - 20;
+const baseline = H - 28;
+const top = 36;
+const yMid = (baseline + top) / 2;
+
+// Truth trajectory (gentle drift)
+const truthPath = `M${left},${yMid + 4} C${(left + right) / 3},${yMid + 24} ${(2 * (left + right)) / 3},${yMid - 16} ${right},${yMid + 6}`;
+
+// Forecast segments: start at the analysis point, drift upward (model bias) until the next observation
+const cycles = 4;
+const segWidth = (right - left) / cycles;
+
+type Pt = { x: number; y: number };
+const truthYAt = (x: number): number => {
+	// Approximate the truth y at given x by sampling — match the cubic above by recreating it.
+	// Easier: parameterise t ∈ [0,1] and use the same cubic.
+	const t = (x - left) / (right - left);
+	const p0 = yMid + 4;
+	const p1 = yMid + 24;
+	const p2 = yMid - 16;
+	const p3 = yMid + 6;
+	return (
+		(1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3
+	);
+};
+
+const forecasts: { from: Pt; to: Pt; obs: Pt; analysis: Pt }[] = [];
+
+let cur: Pt = { x: left, y: truthYAt(left) - 10 };
+for (let i = 0; i < cycles; i++) {
+	const xEnd = left + (i + 1) * segWidth;
+	const drift = 32; // forecast drifts upward (away from truth) over the window
+	const forecastEnd: Pt = { x: xEnd, y: cur.y - drift };
+	const observation: Pt = { x: xEnd, y: truthYAt(xEnd) + (i % 2 === 0 ? 6 : -4) };
+	// Analysis: weighted blend toward observation
+	const w = 0.6;
+	const analysis: Pt = {
+		x: xEnd,
+		y: forecastEnd.y * (1 - w) + observation.y * w,
+	};
+	forecasts.push({ from: cur, to: forecastEnd, obs: observation, analysis });
+	cur = analysis;
+}
+---
+
+<figure class="figure-cycle">
+	<svg
+		viewBox={`0 0 ${W} ${H}`}
+		role="img"
+		aria-labelledby="cycle-cap"
+		preserveAspectRatio="xMidYMid meet"
+	>
+		<title id="cycle-cap">A cycling analysis: forecasts drift, observations pull them back, the analysis seeds the next forecast.</title>
+
+		<!-- axes -->
+		<line x1={left} y1={baseline} x2={right} y2={baseline} class="axis" />
+		<text x={right - 8} y={baseline + 16} class="label end">time</text>
+		<text x={left - 8} y={top - 4} class="label end">state</text>
+
+		<!-- truth trajectory -->
+		<path d={truthPath} class="truth" />
+		<text x={right - 8} y={truthYAt(right) - 8} class="label muted end">truth</text>
+
+		<!-- per-cycle elements -->
+		{forecasts.map((f, i) => (
+			<>
+				<line x1={f.to.x} y1={top + 4} x2={f.to.x} y2={baseline} class="cycle-rule" />
+				<path
+					d={`M${f.from.x},${f.from.y} L${f.to.x},${f.to.y}`}
+					class="forecast"
+				/>
+				<line
+					x1={f.to.x}
+					y1={f.to.y}
+					x2={f.analysis.x}
+					y2={f.analysis.y}
+					class="correction"
+				/>
+				<circle cx={f.obs.x} cy={f.obs.y} r="3.5" class="obs" />
+				<circle cx={f.analysis.x} cy={f.analysis.y} r="3" class="analysis" />
+				<text
+					x={f.to.x - segWidth / 2}
+					y={baseline + 16}
+					class="label cycle-label"
+				>
+					t{i + 1}
+				</text>
+			</>
+		))}
+
+		<!-- legend -->
+		<g transform={`translate(${left}, ${top - 18})`}>
+			<line x1="0" y1="6" x2="22" y2="6" class="forecast" />
+			<text x="28" y="10" class="legend">forecast</text>
+			<circle cx="92" cy="6" r="3.5" class="obs" />
+			<text x="100" y="10" class="legend">obs</text>
+			<circle cx="140" cy="6" r="3" class="analysis" />
+			<text x="148" y="10" class="legend">analysis</text>
+		</g>
+	</svg>
+	<figcaption>
+		<span class="label">Fig. 2</span> The analysis cycle. The forecast (solid line) drifts away from truth between observations; at each cycle the observation (dot) pulls the state back to the analysis (accent dot), which then seeds the next forecast.
+	</figcaption>
+</figure>
+
+<style>
+	.figure-cycle {
+		margin: 36px 0 !important;
+	}
+	.figure-cycle svg {
+		display: block;
+		width: 100%;
+		max-width: 640px;
+		height: auto;
+		margin: 0 auto;
+		color: hsl(var(--theme-text));
+	}
+	.figure-cycle .axis {
+		stroke: hsl(var(--theme-text) / 0.4);
+		stroke-width: 1;
+	}
+	.figure-cycle .cycle-rule {
+		stroke: var(--hairline);
+		stroke-width: 1;
+		stroke-dasharray: 2 3;
+	}
+	.figure-cycle .truth {
+		fill: none;
+		stroke: hsl(var(--theme-text) / 0.45);
+		stroke-width: 1.2;
+		stroke-dasharray: 5 4;
+	}
+	.figure-cycle .forecast {
+		fill: none;
+		stroke: hsl(var(--theme-text) / 0.8);
+		stroke-width: 1.6;
+	}
+	.figure-cycle .correction {
+		stroke: hsl(var(--theme-accent) / 0.6);
+		stroke-width: 1.2;
+		stroke-dasharray: 2 2;
+	}
+	.figure-cycle .obs {
+		fill: hsl(var(--theme-text) / 0.85);
+		stroke: hsl(var(--theme-bg));
+		stroke-width: 1;
+	}
+	.figure-cycle .analysis {
+		fill: hsl(var(--theme-accent));
+		stroke: hsl(var(--theme-bg));
+		stroke-width: 1;
+	}
+	.figure-cycle .label {
+		font-family: var(--font-mono);
+		font-size: 10px;
+		letter-spacing: 0.04em;
+		fill: hsl(var(--theme-text) / 0.7);
+	}
+	.figure-cycle .label.end {
+		text-anchor: end;
+	}
+	.figure-cycle .label.muted {
+		fill: hsl(var(--theme-text) / 0.5);
+	}
+	.figure-cycle .cycle-label {
+		text-anchor: middle;
+		fill: hsl(var(--theme-text) / 0.6);
+	}
+	.figure-cycle .legend {
+		font-family: var(--font-mono);
+		font-size: 10px;
+		fill: hsl(var(--theme-text) / 0.65);
+		dominant-baseline: middle;
+	}
+</style>

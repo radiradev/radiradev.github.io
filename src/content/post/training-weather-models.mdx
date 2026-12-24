@@ -1,0 +1,172 @@
+---
+coverImage:
+  src: '../../assets/posts/hres-water-vapour-atlantic.jpg'
+  alt: 'The Atlantic side of the globe in shades of blue. A pale band of humid air leaves the bright tropics and stretches north-east across the ocean to Europe, on the right, past dry, dark polar air over Canada and Greenland.'
+  caption: 'A band of tropical moisture stretches across the Atlantic to Europe in a forecast from HRES, the physics-based model of ECMWF. Color shows the water vapor in the air column, from dry (dark) to humid (pale), while the brushstrokes show the wind at about 1.5 km.'
+  credit: '23 December 2026, 00 UTC'
+ogImage: '/images/social/training-weather-models.jpg'
+description: 'An introduction to training weather models for people with a background in ML.'
+publishDate: 2026-12-24
+title: Training weather models for ML people
+---
+
+import AssimilationMap from "@/components/blog/figures/AssimilationMap.tsx";
+import RolloutCompare from "@/components/blog/figures/RolloutCompare.tsx";
+import TensorStack from "@/components/blog/figures/TensorStack.tsx";
+import TrainingTarget from "@/components/blog/figures/TrainingTarget.astro";
+
+As an ML person, you have probably seen the wave of AI weather models from the likes of Google[^fgn], NVIDIA[^atlas], and Microsoft[^aurora]. You might be wondering: How are these models trained? How can a trained model outperform the physics-based systems they supposedly emulate? And how to get started training?
+
+## Weather prediction, briefly
+
+The Earth's atmosphere is a vast, chaotic physical system, and it is a remarkable achievement that we can predict its behaviour days into the future. The image on top gives an example of a single variable (water vapour) that these models have to predict. 
+
+In ML terms, the easiest way to think of weather forecasting is as an autoregressive prediction problem: given the recent state(s) of the atmosphere, predict the next state $X^{t + \Delta t}$. For the rest of this post, we will focus on the case where $X^t$ represents the *entire* global atmosphere on a discretized grid.[^scope]
+
+## The training data
+
+To estimate the current and past state of the atmosphere (and to use these to predict the future), humanity has built an enormous archive of measurements. The most famous measurement system is the surface weather station, which measures pressure, temperature, wind, rain, and snow. As well as weather stations we rely on satellites, radars, lidars, aircraft, and weather balloons, with each of these having its own strengths and weaknesses.
+
+While it is possible to train ML models directly on raw observations[^dop], most modern AI weather models train on **reanalysis datasets**. Reanalysis datasets are produced by running a physics-based weather simulation while continuously correcting it with historical observations, in a process known in the business as *data assimilation*. The result is a physically consistent, dense reconstruction of the global atmosphere going back decades.
+
+To see what that correction looks like, let's follow a single measurement. For midnight UTC on 12 December 2026, a weather balloon went up from Payerne, in western Switzerland. ECMWF's model already had a prediction for that moment, from a forecast made 12 hours earlier: $5.8\,\mathrm{kg/m^2}$ of water vapor, while the balloon measured $7.4\,\mathrm{kg/m^2}$. Data assimilation takes these as well as measurement and simulation errors, and a bunch of other observations, and corrects it to $6.6\,\mathrm{kg/m^2}$.
+
+<figure>
+	<AssimilationMap client:visible />
+	<figcaption>
+	 <span class="muted">Data assimilation on 12 December 2026, 00 UTC. Data: ECMWF open data, CC BY 4.0; balloons from NOAA's IGRA archive.</span>
+	</figcaption>
+</figure>
+
+You might have noticed that even after the correction, the field and the measurements don't agree completely. This is due to several factors. Firstly, the data assimilation process takes into account other measurements (including those from satellites, stations, ...) and those might be contradicting. Secondly, observation (and forecast) error is considered, as well as an effort to not overfit to measurement locations - thus keeping the field *physical*.
+
+To produce a reanalysis this process is repeated many times, getting a consistent picture of the atmosphere decades into the past. The most widely used reanalysis is ERA5[^era5]. A common setup in AI weather modeling is to use ERA5 at $0.25°$ resolution, which discretizes the globe onto a regular latitude–longitude grid of roughly $721 \times 1440 \approx 10^6$ surface points across $12$ vertical pressure levels (or more - depending on the model). At time $t$, the state of the atmosphere is the tensor:
+
+$$X^t \in \mathbb{R}^{N \times C}, \qquad N \approx 10^6, \; C \approx 10^2$$
+
+where $C$ stacks surface variables (e.g., 2m temperature, mean sea-level pressure, wind components, total precipitation) with atmospheric variables (e.g., geopotential, temperature, humidity, wind) at every pressure level (i.e height level).
+
+It helps to picture $X^t$ as a stack of maps, one per channel. Below is that stack for the same time that we already looked at. 
+
+<figure>
+	<TensorStack client:visible />
+	<figcaption>
+		<span class="muted">Five of the roughly 100 channels in $X^t$ on 12 December 2026, 00 UTC.</span>
+	</figcaption>
+</figure>
+
+## Learning to predict the weather
+
+With the data in this form, the forecasting task is rather simple. We learn a stepping function:
+
+$$\hat{X}^{t+\Delta t} = f_\theta\big(X^t,\, X^{t-\Delta t}\big), \qquad \Delta t = 6\text{ hours},$$[^delta]
+
+
+and feed the model's predictions back into it autoregressively to get predictions for longer horizons (e.g 10 days).
+
+In practice, most models usually predict the *residual* (the change in state $\Delta X$) rather than full next state. This is usually easier to optimize for since most variables change smoothly over a 6-hour window.
+
+### The loss function(s)
+
+Traditionally, weather models have been trained using a weighted mean squared error (MSE) between the predicted state and the ground-truth ERA5 state. Apart from the usual standardization and normalization, the loss function is also weighted in a couple of ways:
+
+- **Area weighting:** On a regular lat–lon grid (such as those in ERA5 0.25), grid cells near the poles cover far less surface area than cells near the equator. To account for this the error is scaled by a factor decreasing with latitude.
+- **Variable & vertical level weighting:** Losses are computed on normalized residuals and weighted by variable and pressure level. GraphCast[^graphcast], for example, weights each level in proportion to its pressure, so errors near the surface count more than errors high in the atmosphere.
+
+Thus the loss has the form:
+
+$$\displaystyle \mathcal{L}(\theta) = \sum_{i=1}^{N} \sum_{c=1}^{C} a_i \, w_c \left( \hat{X}^{t+\Delta t}_{i,c} - X^{t+\Delta t}_{i,c} \right)^2$$
+
+where $a_i$ is the area weight of grid point $i$ and $w_c$ is the weight of channel $c$ (one variable at one pressure level).
+
+However, optimizing for MSE, has its issues. During autoregression errors quickly accumulate, meaning long rollouts become hard. To alleviate this, many models use a two-stage curriculum:
+1. Pretrain on 1-step predictions.
+2. **Fine-tune autoregressively:** Unroll the model for $K$ steps (gradually increasing $K$) and backpropagate through the entire rollout.
+
+Furthermore, a model optimized using MSE, has no notion of the uncertainty between each transition from $t$ to $t + \Delta$, so instead it would predict the mean of the next state, leading to blurry fields. The autoregressive (rollout) finetuning only exacerbates this.
+
+You can watch this happen in a real forecast. We'd use the corrected state from earlier, which includes data from the Payerne balloon, and hand it to AIFS Single[^aifs], ECMWF's own MSE-trained model. Using that model we can see a 10 day prediction done autoregressively. We can see that by day 5 most of the structures are in the right place, but their high frequency information is gone. By day 10 the forecast predicts most large structures incorrectly. 
+
+<figure>
+	<RolloutCompare client:visible />
+	<figcaption>
+		<span class="muted">ECMWF's AIFS forecast compared to analysis looking at total column water. Forecast started 12 December 2026, 00 UTC. Data: ECMWF open data, CC BY 4.0.</span>
+	</figcaption>
+</figure>
+
+
+More recently, weather AI researchers have started looking into probabilistic models to address these issues. These allow us to sample from the full distribution of the next state $p\big(X^t |X^{t-\Delta t}\big)$. These models are usually either the typical AI generative models (diffusion, flows) or models trained with *proper scoring rules* which optimize metrics typically used by forecasters for the evaluation of ensemble weather models (including classical physical ones).
+
+Samples from probabilistic models remain sharp and allow for uncertainty quantification - an invaluable tool in operational weather forecasting.
+
+
+## Wait but how does an AI beat the models it trains on?
+
+It sounds somewhat paradoxical that a neural network trained on ERA5 (which is itself produced by a numerical model) can beat operational numerical weather prediction (NWP) systems like ECMWF's HRES[^hres], the model behind the image at the top of this post. But the network doesn't learn from the model's forecasts. It learns from states that data assimilation keeps pulling back toward real measurements. 
+
+You can see the difference by running the same physics model forecast and data assimilation (a single variable and a single pixel of $X^t$), comparing the results with a weather station in Geneva. 
+
+<figure>
+	<TrainingTarget />
+	<figcaption>
+		<span class="muted">The same physics model, with (assimilated) and without corrections (forecast). Data: ECMWF open data, CC BY 4.0; station from MeteoSwiss.</span>
+	</figcaption>
+</figure>
+
+
+An AI model can learn directly from the assimilated data, while the physics model has to be painstakingly tweaked by hand (though there are exceptions[^neuralgcm]) such that its forecast respects reality, even when it contains effects that might be too small to be directly represented due to discretization (e.g clouds and turbulence). 
+
+## How to get started training your own weather model?
+
+Training a full $0.25°$ flagship model from scratch could be a hefty task and requires access to GPUs. An even bigger problem is often I/O and storage: decades of full-resolution ERA5 can be tens of terabytes, with single samples in the range of half a gigabyte.
+
+If you want to experiment on a single GPU (or even a laptop) you can try using a coarser grid. Datasets like WeatherBench 2[^weatherbench] provide ERA5 at $1.5°$ or $5.625°$ (just $64 \times 32$ grid points). 
+
+If you'd rather start from working code, try [miniwx](https://nvlabs.github.io/miniwx/)[^miniwx] from NVIDIA. It is inspired by the NanoGPT speedruns[^speedrun], which helped popularize the now widely used Muon optimizer[^muon]. The goal is to train the best probabilistic model you can in 15 minutes on eight H100s, at $2.8°$ resolution. I am looking forward to see the advacements for weather AI that come out of this effort.
+
+I hope that you are now excited to start training your own weather models!
+
+
+
+## Citing this post
+
+```text
+@misc{radev2026weathermodels,
+  author       = {Radev, Radi},
+  title        = {Training weather models for ML people},
+  year         = {2026},
+  month        = {dec},
+  howpublished = {\url{https://radiradev.github.io/posts/training-weather-models/}},
+  note         = {Blog post}
+}
+```
+
+[^scope]: Other setups include nowcasting (under 6 hours ahead, often straight from radar or satellite data) and regional forecasting (a smaller area at higher resolution).
+
+[^era5]: Hersbach et al., [The ERA5 global reanalysis](https://doi.org/10.1002/qj.3803)
+
+[^delta]: Not all models use $\Delta t = 6\text{h}$ but it is a common choice.
+
+[^aifs]: ECMWF, [An update to ECMWF's machine-learned weather forecast model AIFS](https://arxiv.org/abs/2509.18994), arXiv, 2025. It already uses the rollout fine-tuning described above, and still blurs.
+
+[^hres]: ECMWF's high-resolution, single (deterministic) global forecast. See [ECMWF's description of the HRES dataset](https://www.ecmwf.int/en/forecasts/datasets/set-i).
+
+[^graphcast]: Lam et al., [Learning skillful medium-range global weather forecasting](https://doi.org/10.1126/science.adi2336), *Science*, 2023.
+
+[^fgn]: WeatherNext 2 [Skillful joint probabilistic weather forecasting from marginals](https://arxiv.org/abs/2506.10772), arXiv, 2025.
+
+[^atlas]: Atlas. Kossaifi et al., [Demystifying Data-Driven Probabilistic Medium-Range Weather Forecasting](https://arxiv.org/abs/2601.18111), arXiv, 2026.
+
+[^aurora]: Aurora. Bodnar et al., [A foundation model for the Earth system](https://doi.org/10.1038/s41586-025-09005-y), *Nature*, 2025.
+
+[^dop]: For example, [GraphDOP](https://arxiv.org/abs/2412.15687) (ECMWF), [WeatherDreamer](https://arxiv.org/abs/2611.18393) (Zeus AI), and [BB-POP](https://brightbandtech.github.io/bb-pop/) (Brightband).
+
+[^neuralgcm]: NeuralGCM combines a physics-based core with learned components. Kochkov et al., [Neural general circulation models for weather and climate](https://doi.org/10.1038/s41586-024-07744-y), *Nature*, 2024.
+
+[^weatherbench]: Rasp et al., [WeatherBench 2](https://doi.org/10.1029/2023MS004019), *JAMES*, 2024.
+
+[^speedrun]: Jordan et al., [Modded-NanoGPT](https://github.com/KellerJordan/modded-nanogpt), GitHub.
+
+[^muon]: Jordan et al., [Muon: An optimizer for hidden layers in neural networks](https://kellerjordan.github.io/posts/muon/), 2024.
+
+[^miniwx]: Stock, [miniwx: A playground for small-scale AI weather modeling](https://nvlabs.github.io/miniwx/) The code and leaderboard are [on GitHub](https://github.com/NVlabs/miniwx).

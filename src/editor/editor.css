@@ -1,0 +1,323 @@
+/* Dev-only post editor. Colours follow the site's sienna palette. */
+:root {
+	--bg: #fdfaf1;
+	--panel: #f6f1e4;
+	--ink: #25201b;
+	--muted: #6b6155;
+	--line: rgba(37, 32, 27, 0.12);
+	--accent: #8a4423;
+	--accent-soft: rgba(138, 68, 35, 0.1);
+	--sel: rgba(138, 68, 35, 0.16);
+	--ok: #3f7a4a;
+	--warn: #a3521d;
+	--bad: #b3261e;
+	--mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+	--sans: Inter, system-ui, -apple-system, sans-serif;
+	color-scheme: light;
+}
+:root[data-theme="dark"] {
+	--bg: #131110;
+	--panel: #1b1816;
+	--ink: #f4f0e3;
+	--muted: #a59d8b;
+	--line: rgba(244, 240, 227, 0.1);
+	--accent: #c89761;
+	--accent-soft: rgba(200, 151, 97, 0.12);
+	--sel: rgba(200, 151, 97, 0.22);
+	--ok: #8fc59a;
+	--warn: #e0a15e;
+	--bad: #f08a80;
+	color-scheme: dark;
+}
+
+* {
+	box-sizing: border-box;
+}
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+body {
+	display: flex;
+	flex-direction: column;
+	background: var(--bg);
+	color: var(--ink);
+	font: 13px/1.4 var(--sans);
+}
+button,
+select,
+input {
+	font: inherit;
+	color: inherit;
+}
+
+/* --- top bar --- */
+.ed-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--line);
+	background: var(--panel);
+	flex-wrap: wrap;
+}
+.ed-home {
+	color: var(--muted);
+	text-decoration: none;
+	font-size: 16px;
+	padding: 0 4px;
+}
+.ed-home:hover {
+	color: var(--accent);
+}
+.ed-top select {
+	max-width: 280px;
+	padding: 5px 8px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--bg);
+}
+.ed-btn,
+.ed-tools button,
+.ed-seg button {
+	border: 1px solid var(--line);
+	background: var(--bg);
+	border-radius: 6px;
+	padding: 4px 10px;
+	cursor: pointer;
+	line-height: 1.4;
+}
+.ed-btn:hover,
+.ed-tools button:hover,
+.ed-seg button:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+.ed-sep {
+	width: 1px;
+	align-self: stretch;
+	background: var(--line);
+	margin: 0 2px;
+}
+.ed-tools {
+	display: flex;
+	gap: 3px;
+}
+.ed-tools button {
+	min-width: 30px;
+	padding: 4px 7px;
+	border-color: transparent;
+	background: transparent;
+}
+.ed-tools code {
+	font-family: var(--mono);
+}
+.ed-grow {
+	flex: 1;
+}
+.ed-status {
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.ed-status[data-kind="ok"] {
+	color: var(--ok);
+}
+.ed-status[data-kind="dirty"] {
+	color: var(--warn);
+}
+.ed-status[data-kind="error"] {
+	color: var(--bad);
+}
+.ed-check {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--muted);
+	cursor: pointer;
+	user-select: none;
+}
+.ed-check input {
+	accent-color: var(--accent);
+}
+.ed-seg {
+	display: flex;
+}
+.ed-seg button {
+	border-radius: 0;
+	margin-left: -1px;
+}
+.ed-seg button:first-child {
+	border-radius: 6px 0 0 6px;
+}
+.ed-seg button:last-child {
+	border-radius: 0 6px 6px 0;
+}
+.ed-seg button[aria-pressed="true"] {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--bg);
+	position: relative;
+}
+
+/* Markdown buttons make no sense in a figure's code */
+body[data-collection="figure"] .ed-tools {
+	display: none;
+}
+
+/* --- panes --- */
+.ed-main {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: var(--split, 50%) 1px 1fr;
+}
+.ed-main[data-view="edit"] {
+	grid-template-columns: 1fr 0 0;
+}
+.ed-main[data-view="preview"] {
+	grid-template-columns: 0 0 1fr;
+}
+.ed-main[data-view="edit"] .ed-preview,
+.ed-main[data-view="preview"] .ed-editor,
+.ed-main:not([data-view="split"]) .ed-divider {
+	display: none;
+}
+.ed-pane {
+	min-width: 0;
+	min-height: 0;
+	position: relative;
+}
+.ed-editor {
+	display: flex;
+	flex-direction: column;
+}
+#editor {
+	flex: 1;
+	min-height: 0;
+}
+.ed-divider {
+	background: var(--line);
+	cursor: col-resize;
+	position: relative;
+}
+.ed-divider::after {
+	content: "";
+	position: absolute;
+	inset: 0 -4px;
+}
+.ed-preview iframe {
+	width: 100%;
+	height: 100%;
+	border: 0;
+	display: block;
+	background: var(--bg);
+}
+.ed-main.dragging iframe {
+	pointer-events: none;
+}
+.ed-foot {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 4px 14px;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+}
+.ed-foot span:first-child {
+	font-family: var(--mono);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* --- CodeMirror --- */
+.cm-editor {
+	height: 100%;
+	background: var(--bg);
+	color: var(--ink);
+	font-size: 14.5px;
+}
+.cm-editor.cm-focused {
+	outline: none;
+}
+.cm-scroller {
+	font-family: var(--mono);
+	line-height: 1.7;
+}
+.cm-content {
+	max-width: 820px;
+	margin: 0 auto;
+	padding: 28px 28px 40vh;
+	caret-color: var(--accent);
+}
+.cm-cursor {
+	border-left-color: var(--accent) !important;
+	border-left-width: 2px !important;
+}
+.cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground,
+.cm-content ::selection {
+	background: var(--sel) !important;
+}
+.cm-activeLine {
+	background: var(--accent-soft);
+	border-radius: 3px;
+}
+.cm-gutters {
+	display: none;
+}
+.cm-panels {
+	background: var(--panel);
+	color: var(--ink);
+	border-color: var(--line) !important;
+}
+.cm-panel.cm-search input,
+.cm-panel.cm-search button {
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--bg);
+	padding: 2px 6px;
+}
+.cm-searchMatch {
+	background: rgba(224, 161, 94, 0.3);
+}
+.cm-tooltip {
+	background: var(--panel);
+	border: 1px solid var(--line);
+}
+.cm-drop-target {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* --- toast --- */
+.ed-toast {
+	position: fixed;
+	left: 50%;
+	bottom: 24px;
+	transform: translateX(-50%);
+	background: var(--ink);
+	color: var(--bg);
+	padding: 10px 14px;
+	border-radius: 8px;
+	box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	max-width: min(640px, 90vw);
+	z-index: 10;
+}
+.ed-toast[hidden] {
+	display: none;
+}
+.ed-toast button {
+	background: transparent;
+	border: 1px solid currentColor;
+	border-radius: 5px;
+	padding: 2px 8px;
+	cursor: pointer;
+	color: inherit;
+}
